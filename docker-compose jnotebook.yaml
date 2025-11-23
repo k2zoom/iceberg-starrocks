@@ -1,0 +1,25 @@
+services:
+  jupyter:
+    image: jupyter/all-spark-notebook:latest
+    container_name: jupyter-spark
+    ports:
+      - "8888:8888"
+      - "4040:4040"
+    environment:
+      - SPARK_MASTER=spark://spark-master:7077
+      - PYSPARK_PYTHON=python3
+      - PYSPARK_DRIVER_PYTHON=python3
+    volumes:
+      - ./notebooks:/home/jovyan/work
+      - ./data:/home/jovyan/data
+    depends_on:
+      - spark-master
+    networks:
+      - spark-net
+    command: >
+      sh -c "start-notebook.sh --NotebookApp.token='' --NotebookApp.password=''"
+
+
+networks:
+  spark-net:
+    driver: bridge

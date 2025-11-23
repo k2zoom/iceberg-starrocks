@@ -1,0 +1,78 @@
+services:
+  jupyter:
+    image: jupyter/all-spark-notebook:latest
+    container_name: jupyter-spark
+    ports:
+      - "8888:8888"
+      - "4040:4040"
+    environment:
+      - SPARK_MASTER=spark://spark-master:7077
+      - PYSPARK_PYTHON=python3
+      - PYSPARK_DRIVER_PYTHON=python3
+    volumes:
+      - ./notebooks:/home/jovyan/work
+      - ./data:/home/jovyan/data
+    depends_on:
+      - spark-master
+    networks:
+      - spark-net
+    command: >
+      sh -c "start-notebook.sh --NotebookApp.token='' --NotebookApp.password=''"
+  spark-master:
+    image: spark-iceberg-s3:3.5.0-py3.11
+    container_name: spark-master
+    environment:
+      - SPARK_MODE=master
+      - SPARK_MASTER_HOST=spark-master
+      - AWS_ACCESS_KEY_ID=minioadmin
+      - AWS_SECRET_ACCESS_KEY=minioadmin
+      - AWS_REGION=us-east-1
+    ports:
+      - "7077:7077" # Spark RPC для submit
+      - "8080:8080" # Master Web UI
+    networks:
+      - spark-net
+    depends_on:
+      - minio
+    command: ["/opt/spark/bin/spark-class","org.apache.spark.deploy.master.Master"]
+
+
+  spark-worker:
+    image: spark-iceberg-s3:3.5.0-py3.11
+    container_name: spark-worker
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER=spark://spark-master:7077
+      - AWS_ACCESS_KEY_ID=minioadmin
+      - AWS_SECRET_ACCESS_KEY=minioadmin
+      - AWS_REGION=us-east-1
+    depends_on:
+      - spark-master
+      - minio
+    ports:
+      - "8081:8081" # Worker Web UI
+    networks:
+      - spark-net
+    command:  [
+      "/opt/spark/bin/spark-class",
+      "org.apache.spark.deploy.worker.Worker",
+      "spark://spark-master:7077"
+    ]
+  minio:
+    image: quay.io/minio/minio:latest
+    container_name: minio
+    command: server /data --console-address ":9001"
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # MinIO console
+    volumes:
+      - ./minio_data:/data
+    networks:
+      - spark-net
+
+networks:
+  spark-net:
+    driver: bridge
